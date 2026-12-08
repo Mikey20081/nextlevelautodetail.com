@@ -239,9 +239,10 @@ form .btn{grid-column:1/-1;width:100%}
         <li><svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1"/></svg><div><span>Instagram</span><a id="igLink" href="#">@next_level_auto_detailing_ct</a></div></li>
         <li><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg><div><span>Service area</span><b>Waterbury & surrounding towns</b></div></li>
       </ul>
+      <a class="btn pri" style="margin-top:22px" href="sms:+12035182605?&body=Hi%20Anthony!%20I'd%20like%20to%20book%20a%20detail.%0AName%3A%20%0ACar%3A%20%0AService%3A%20%0ADay%3A%20">Text to book</a>
     </div>
-    <form id="form" static-form static-form-id="booking" static-form-success-callback="nlBooked" class="rv" name="booking" method="POST" data-netlify="true" netlify-honeypot="bot-field" novalidate>
-      <input type="hidden" name="form-name" value="booking"><p hidden><label>Leave blank <input name="bot-field"></label></p>
+    <form id="form" class="rv" name="booking" novalidate>
+      <input type="checkbox" name="botcheck" id="botcheck" style="display:none" tabindex="-1" autocomplete="off">
       <div class="f"><label for="n">Name</label><input id="n" name="name" required autocomplete="name"></div>
       <div class="f"><label for="ph">Phone number</label><input id="ph" name="phone" type="tel" required autocomplete="tel"></div>
       <div class="f full"><label for="em">Email</label><input id="em" name="email" type="email" autocomplete="email"></div>
@@ -249,7 +250,7 @@ form .btn{grid-column:1/-1;width:100%}
       <div class="f"><label for="svc">Service requested</label><select id="svc" name="service"></select></div>
       <div class="f"><label for="dt">Preferred date</label><input id="dt" name="date" type="date"></div>
       <div class="f full"><label for="nt">Additional notes</label><textarea id="nt" name="notes" placeholder="Pet hair, stains, spills, anything we should know"></textarea></div>
-      <button class="btn pri" type="submit">Request my appointment</button>
+      <button class="btn pri" type="submit" id="sendBtn">Request my appointment</button>
       <div id="ok" role="status"></div>
     </form>
   </div>
@@ -345,14 +346,35 @@ const sel=document.getElementById('svc');sel.innerHTML='<option value="">Choose 
 document.querySelectorAll('[data-svc]').forEach(a=>a.addEventListener('click',()=>{sel.value=a.dataset.svc}));
 const t=new Date();document.getElementById('dt').min=`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`;
 const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-/* booking: Static.app collects the form (static-form attribute); this runs after a successful send */
-/* like the J&M site: after the request is saved, the customer taps to text it to Anthony */
+/* booking: the form sends through Web3Forms (works on GitHub Pages).
+   PASTE THE WEB3FORMS ACCESS KEY BETWEEN THE QUOTES BELOW. Until it's filled in,
+   the form falls back to opening a text to Anthony with the booking details. */
+const WEB3FORMS_KEY='';
 const SHOP_SMS='+12035182605';
 const gv=id=>{const el=document.getElementById(id);return el&&el.value?el.value.trim():''};
 let nlMsg='';
-const nlBuild=()=>{const notes=gv('notes')||gv('msg')||gv('note');nlMsg=`Next Level booking request\nName: ${gv('n')||'-'}\nPhone: ${gv('ph')||'-'}\nVehicle: ${gv('veh')||'-'}\nService: ${gv('svc')||'-'}\nPreferred date: ${gv('dt')||'-'}\nNotes: ${notes||'-'}`};
-document.getElementById('form').addEventListener('submit',nlBuild);
-window.nlBooked=()=>{if(!nlMsg)nlBuild();const ok=document.getElementById('ok');ok.className='show';ok.innerHTML=`<b>Request received!</b> Tap below to text it to us so we can confirm fast.<br><a class="btn pri" style="margin-top:12px" href="sms:${SHOP_SMS}?&body=${encodeURIComponent(nlMsg)}">Text my request to Next Level</a><br><span class="ph">If nothing opens, text (203) 518-2605.</span>`;ok.scrollIntoView({behavior:'smooth',block:'center'});document.getElementById('form').reset()};
+const nlBuild=()=>{nlMsg=`Next Level booking request\nName: ${gv('n')||'-'}\nPhone: ${gv('ph')||'-'}\nEmail: ${gv('em')||'-'}\nVehicle: ${gv('veh')||'-'}\nService: ${gv('svc')||'-'}\nPreferred date: ${gv('dt')||'-'}\nNotes: ${gv('nt')||'-'}`};
+const smsLink=()=>`sms:${SHOP_SMS}?&body=${encodeURIComponent(nlMsg)}`;
+const fm=document.getElementById('form'),okBox=document.getElementById('ok'),sendBtn=document.getElementById('sendBtn');
+const showOk=html=>{okBox.className='show';okBox.innerHTML=html;okBox.scrollIntoView({behavior:'smooth',block:'center'})};
+window.nlBooked=()=>{showOk(`<b>Request received!</b> We'll reach out to confirm your appointment. Want a faster answer? Text it to us too.<br><a class="btn pri" style="margin-top:12px" href="${smsLink()}">Text my request to Next Level</a>`);fm.reset()};
+const nlFallback=()=>showOk(`<b>Almost done!</b> Tap below to text your request to us and we'll confirm fast.<br><a class="btn pri" style="margin-top:12px" href="${smsLink()}">Text my request to Next Level</a><br><span class="ph">If nothing opens, call or text (203) 518-2605.</span>`);
+fm.addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(!fm.checkValidity()){fm.reportValidity();return}
+  if(document.getElementById('botcheck').checked)return;
+  nlBuild();
+  if(!WEB3FORMS_KEY){nlFallback();return}
+  sendBtn.disabled=true;const label=sendBtn.textContent;sendBtn.textContent='Sending...';
+  try{
+    const r=await fetch('https://api.web3forms.com/submit',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({
+      access_key:WEB3FORMS_KEY,subject:`New booking request: ${gv('n')} (${gv('svc')||'service not picked'})`,from_name:'Next Level website',
+      name:gv('n'),phone:gv('ph'),email:gv('em')||undefined,vehicle:gv('veh'),service:gv('svc'),preferred_date:gv('dt'),notes:gv('nt')})});
+    const d=await r.json().catch(()=>({}));
+    if(r.ok&&d.success)nlBooked();else nlFallback();
+  }catch(err){nlFallback()}
+  finally{sendBtn.disabled=false;sendBtn.textContent=label}
+});
 
 /* scroll reveal */
 const io=new IntersectionObserver(es=>es.forEach(x=>{if(x.isIntersecting){x.target.classList.add('in');io.unobserve(x.target)}}),{threshold:.12});
